@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1020" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Fókusz Óra" />
+  <meta name="description" content="Tanulást segítő nagy kijelzős visszaszámláló óra automatikus szünetváltással és tantárgyi időméréssel." />
+  <title>Fókusz Óra – Tanulást Segítő</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon-192.svg" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.svg" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body data-phase="study" data-status="idle">
+  <div class="app-shell">
+    <!-- Felső állapotsáv: Pontos idő másodpercekkel + gyorskapcsolók -->
+    <header class="topbar" aria-label="Pontos idő és gyorsvezérlők">
+      <div class="brand-and-clock">
+        <div class="brand-mark">
+          <img src="./icons/icon-192.svg" alt="" width="34" height="34" class="brand-icon" />
+          <div>
+            <h1 class="brand-title">Fókusz Óra</h1>
+            <p id="currentClockDate" class="clock-date">—</p>
+          </div>
+        </div>
+        <div class="wall-clock-box" title="Jelenlegi pontos helyi idő">
+          <span class="wall-clock-label">Pontos idő</span>
+          <time id="currentClockTime" class="wall-clock-time">00:00:00</time>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span id="wakeLockBadge" class="status-chip" title="Képernyő ébren tartás állapota">
+          ☾ Kijelző készenlét
+        </span>
+        <button type="button" id="btnQuickSound" class="chip-btn is-active" title="Hangjelzés ki/be kapcsolása">
+          🔊 Hang: BE
+        </button>
+        <button type="button" id="btnQuickNotify" class="chip-btn" title="Háttérbeli rendszerértesítések">
+          🔕 Értesítés
+        </button>
+        <button type="button" id="btnFullscreen" class="chip-btn" title="Teljes képernyő ki/be">
+          ⛶ Teljes képernyő
+        </button>
+      </div>
+    </header>
+
+    <!-- Fázisváltó vizuális figyelmeztető sáv -->
+    <div id="phaseAlertBanner" class="phase-alert-banner" hidden role="alert" aria-live="assertive">
+      <span id="phaseAlertText" class="phase-alert-text"></span>
+      <button type="button" id="btnDismissAlert" class="phase-alert-close" aria-label="Értesítés bezárása">
+        ✕
+      </button>
+    </div>
+
+    <main class="dashboard-grid">
+      <!-- BAL OSZLOP: Nagy visszaszámláló óra + Session nettó tanulási idő -->
+      <section class="clock-panel card" aria-label="Visszaszámláló óra">
+        <div class="clock-badges">
+          <span id="phaseBadge" class="phase-badge">KÉSZENLÉT – TANULÁSRA KÉSZ</span>
+          <span id="cycleCounterBadge" class="cycle-badge">Folyamatos ismétlés • Teljesített körök: 0</span>
+        </div>
+
+        <div id="activeSubjectPill" class="active-subject-pill" title="Kiválasztott tantárgy">
+          <span id="activeSubjectDot" class="subject-dot"></span>
+          <span class="active-subject-prefix">Tantárgy:</span>
+          <strong id="activeSubjectName">Szoftvertechnológia</strong>
+        </div>
+
+        <!-- Nagy köríves visszaszámláló kijelző -->
+        <div class="clock-ring-wrapper">
+          <svg class="progress-ring" viewBox="0 0 300 300" aria-hidden="true">
+            <circle class="progress-ring-track" cx="150" cy="150" r="136" />
+            <circle id="progressRingCircle" class="progress-ring-fill" cx="150" cy="150" r="136" />
+          </svg>
+          <div class="clock-center-content">
+            <div id="countdownDisplay" class="countdown-digits" aria-live="off">30:00</div>
+            <p id="phaseSubInfo" class="phase-sub-info">Tanulás: 30 perc • Szünet: 5 perc</p>
+          </div>
+        </div>
+
+        <!-- Fő vezérlőgombok -->
+        <div class="timer-controls">
+          <button type="button" id="btnStart" class="btn btn-primary btn-lg">
+            ▶ Tanulás indítása
+          </button>
+          <button type="button" id="btnPauseResume" class="btn btn-warning btn-lg" hidden>
+            ⏸ Szüneteltetés
+          </button>
+          <button type="button" id="btnStop" class="btn btn-danger" hidden title="Leállítás és az eddig letanult idő jóváírása">
+            ⏹ Befejezés (jóváírás)
+          </button>
+          <button type="button" id="btnSkip" class="btn btn-ghost" hidden>
+            ⏭ Szünetre ugrás
+          </button>
+        </div>
+
+        <!-- Aktuális Session nettó tanulási idő összesítő -->
+        <div class="session-summary-box">
+          <div class="session-metrics">
+            <div class="metric-block">
+              <span class="metric-label">Session nettó tanulási idő (szünetek nélkül)</span>
+              <div class="metric-value-row">
+                <strong id="sessionNetTime" class="metric-clock">00:00:00</strong>
+                <span id="sessionNetHuman" class="metric-human">0 p 00 mp</span>
+              </div>
+              <span id="sessionLivePending" class="session-live-pending" hidden></span>
+            </div>
+            <div class="metric-block metric-cycles">
+              <span class="metric-label">Teljesített körök</span>
+              <strong id="sessionCompletedCycles" class="metric-cycles-num">0</strong>
+            </div>
+          </div>
+          <div class="session-footer">
+            <span class="shortcut-hint">Tipp: Szóköz = Indítás / Szüneteltetés</span>
+            <button type="button" id="btnResetSession" class="btn-link">
+              Session nullázása
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- JOBB OSZLOP: Tantárgy választás, Időbeállítások és Mentett Statisztikák -->
+      <div class="side-column">
+        <!-- Tantárgy választó kártya -->
+        <section class="card" aria-labelledby="headingSubjects">
+          <div class="card-header">
+            <h2 id="headingSubjects" class="card-title">Mit tanulsz most?</h2>
+            <span class="card-subtitle">A letanult idő a kiválasztott tárgyhoz mentődik</span>
+          </div>
+          <div id="subjectGrid" class="subject-grid" role="group" aria-label="Tantárgy kiválasztása"></div>
+        </section>
+
+        <!-- Időtartam és Jelzés beállítások kártya -->
+        <section class="card" aria-labelledby="headingSettings">
+          <div class="card-header">
+            <h2 id="headingSettings" class="card-title">Időtartam és Jelzések</h2>
+            <span class="card-subtitle">Állítható tanulási és szünet ciklusok</span>
+          </div>
+
+          <div class="settings-group">
+            <!-- Tanulási idő: 20 - 60 perc -->
+            <div class="duration-control">
+              <div class="duration-header">
+                <label for="studyNumber" class="duration-label">Tanulási szakasz hossza</label>
+                <span id="studyLimitHint" class="duration-hint">Min. 20 – Max. 60 perc</span>
+              </div>
+              <div class="duration-inputs">
+                <input
+                  type="range"
+                  id="studySlider"
+                  min="20"
+                  max="60"
+                  step="1"
+                  value="30"
+                  aria-label="Tanulási idő csúszka (20 és 60 perc között)"
+                />
+                <div class="stepper">
+                  <button type="button" id="btnStudyDec" class="stepper-btn" aria-label="1 perccel kevesebb">−</button>
+                  <input
+                    type="number"
+                    id="studyNumber"
+                    min="20"
+                    max="60"
+                    step="1"
+                    value="30"
+                    class="stepper-input"
+                  />
+                  <span class="stepper-unit">perc</span>
+                  <button type="button" id="btnStudyInc" class="stepper-btn" aria-label="1 perccel több">+</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Szünet idő: 1 - 15 perc -->
+            <div class="duration-control">
+              <div class="duration-header">
+                <label for="breakNumber" class="duration-label">Szünet hossza</label>
+                <span id="breakLimitHint" class="duration-hint">Min. 1 – Max. 15 perc</span>
+              </div>
+              <div class="duration-inputs">
+                <input
+                  type="range"
+                  id="breakSlider"
+                  min="1"
+                  max="15"
+                  step="1"
+                  value="5"
+                  aria-label="Szünet idő csúszka (1 és 15 perc között)"
+                />
+                <div class="stepper">
+                  <button type="button" id="btnBreakDec" class="stepper-btn" aria-label="1 perccel kevesebb">−</button>
+                  <input
+                    type="number"
+                    id="breakNumber"
+                    min="1"
+                    max="15"
+                    step="1"
+                    value="5"
+                    class="stepper-input"
+                  />
+                  <span class="stepper-unit">perc</span>
+                  <button type="button" id="btnBreakInc" class="stepper-btn" aria-label="1 perccel több">+</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Körök ismétlődése -->
+            <div class="cycle-mode-row">
+              <div>
+                <span class="duration-label">Körök ismétlődése</span>
+                <p class="small-muted">Tanulás és szünet váltakozása</p>
+              </div>
+              <div class="segmented-control" role="group" aria-label="Ismétlődés módja">
+                <button type="button" id="modeContinuousBtn" class="seg-btn active" aria-pressed="true">
+                  Folyamatos
+                </button>
+                <button type="button" id="modeFixedCyclesBtn" class="seg-btn" aria-pressed="false">
+                  Fix körszám
+                </button>
+              </div>
+            </div>
+
+            <div id="fixedCyclesControls" class="fixed-cycles-row" hidden>
+              <label for="targetCyclesNumber" class="small-muted">Hány kör után álljon meg automatikusan?</label>
+              <div class="stepper">
+                <button type="button" id="btnCyclesDec" class="stepper-btn" aria-label="Kevesebb kör">−</button>
+                <input
+                  type="number"
+                  id="targetCyclesNumber"
+                  min="1"
+                  max="20"
+                  step="1"
+                  value="4"
+                  class="stepper-input"
+                />
+                <span class="stepper-unit">kör</span>
+                <button type="button" id="btnCyclesInc" class="stepper-btn" aria-label="Több kör">+</button>
+              </div>
+            </div>
+          </div>
+
+          <hr class="divider" />
+
+          <!-- Jelzések és Képernyőőr kapcsolók -->
+          <div class="toggles-list">
+            <label class="toggle-row">
+              <span>
+                <strong>Hangjelzés (dallam)</strong>
+                <small class="toggle-sub">Eltérő hangjelzés tanulás és szünet végén</small>
+              </span>
+              <input type="checkbox" id="chkSound" checked />
+            </label>
+
+            <div class="volume-row">
+              <label for="volumeSlider" class="small-muted">
+                Hangerő: <strong id="volumeValueText">75%</strong>
+              </label>
+              <input type="range" id="volumeSlider" min="5" max="100" step="5" value="75" />
+              <button type="button" id="btnTestAlert" class="btn btn-sm btn-ghost">
+                🔔 Teszt
+              </button>
+            </div>
+
+            <label class="toggle-row">
+              <span>
+                <strong>Vizuális képernyőjelzés</strong>
+                <small class="toggle-sub">Színváltás, keretvillanás és fül-figyelmeztetés</small>
+              </span>
+              <input type="checkbox" id="chkVisual" checked />
+            </label>
+
+            <label class="toggle-row">
+              <span>
+                <strong>Böngésző / Rendszerértesítés</strong>
+                <small id="notificationStatusText" class="toggle-sub">Indításkor kér engedélyt</small>
+              </span>
+              <input type="checkbox" id="chkNotification" checked />
+            </label>
+
+            <label class="toggle-row">
+              <span>
+                <strong>Magyar hangbemondás (verbális TTS)</strong>
+                <small class="toggle-sub">Élőszavas magyar bemondás a váltásokkor</small>
+              </span>
+              <input type="checkbox" id="chkTts" />
+            </label>
+
+            <label class="toggle-row">
+              <span>
+                <strong>Kijelző ébren tartása (telefonhoz)</strong>
+                <small class="toggle-sub">Megakadályozza a képernyő elsötétülését futás közben</small>
+              </span>
+              <input type="checkbox" id="chkWakeLock" checked />
+            </label>
+          </div>
+        </section>
+
+        <!-- Tantárgyanként elmentett összesített idők + Export/Import -->
+        <section class="card" aria-labelledby="headingStats">
+          <div class="card-header stats-header">
+            <div>
+              <h2 id="headingStats" class="card-title">Mentett Tantárgyi Tanulási Idők</h2>
+              <span class="card-subtitle">Automatikusan mentve ezen az eszközön</span>
+            </div>
+            <div class="grand-total-box">
+              <span class="grand-total-label">Összesen</span>
+              <strong id="totalAllSubjects" class="grand-total-value">0 p 00 mp</strong>
+            </div>
+          </div>
+
+          <div id="subjectStatsList" class="subject-stats-list"></div>
+
+          <details class="history-details">
+            <summary>Legutóbbi naplózott tanulási szakaszok</summary>
+            <div id="recentHistoryList" class="recent-history-list"></div>
+          </details>
+
+          <hr class="divider" />
+
+          <div class="backup-section">
+            <div class="backup-buttons">
+              <button type="button" id="btnExportJson" class="btn btn-sm btn-secondary">
+                ⬇ JSON Export (mentés)
+              </button>
+              <button type="button" id="btnImportJson" class="btn btn-sm btn-secondary">
+                ⬆ JSON Import (betöltés)
+              </button>
+              <input type="file" id="fileImportInput" accept=".json,application/json" hidden />
+            </div>
+
+            <label class="merge-check-row">
+              <input type="checkbox" id="chkImportMerge" />
+              <span>Importáláskor adja hozzá a meglévő időkhöz (felülírás helyett)</span>
+            </label>
+
+            <div class="danger-zone">
+              <button type="button" id="btnResetAllData" class="btn-link btn-link-danger">
+                Összes mentett tantárgyi adat törlése
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Lebegő visszajelző üzenetek (Toast) -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
