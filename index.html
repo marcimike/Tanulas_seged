@@ -321,6 +321,76 @@
 
           <hr class="divider" />
 
+          <!-- Felhő szinkronizáció (KIZÁRÓLAG a 4 tantárgy idejéhez) -->
+          <div class="cloud-sync-box">
+            <div class="cloud-sync-header">
+              <div>
+                <strong class="cloud-sync-title">☁ Felhő szinkron (csak tantárgyi idők)</strong>
+                <span id="syncLastTimeText" class="cloud-sync-sub">Helyi mentés aktív ezen az eszközön</span>
+              </div>
+              <span id="syncStatusBadge" class="sync-badge" data-state="disabled">Kikapcsolva</span>
+            </div>
+
+            <div id="syncQuickActions" class="sync-quick-actions" hidden>
+              <button type="button" id="btnSyncNow" class="btn btn-sm btn-secondary">
+                🔄 Szinkronizálás most
+              </button>
+              <button type="button" id="btnCopyPairingLink" class="btn btn-sm btn-secondary" title="Egykattintásos beállító link másolása telefonra">
+                📱 Párosító link másolása
+              </button>
+            </div>
+
+            <details id="syncSettingsDetails" class="sync-details">
+              <summary>Supabase kapcsolat beállítása / módosítása</summary>
+              <div class="sync-form">
+                <p class="sync-help">
+                  Futtasd le egyszer a <code>supabase_setup.sql</code> fájlt egy ingyenes Supabase projekt SQL Editorában, majd add meg az alábbi adatokat. Kizárólag a 4 tantárgy tanult ideje kerül felhőbe.
+                </p>
+
+                <label class="sync-field">
+                  <span>Supabase Project URL</span>
+                  <input
+                    type="url"
+                    id="inputSupabaseUrl"
+                    placeholder="https://xyzcompany.supabase.co"
+                    autocomplete="off"
+                  />
+                </label>
+
+                <label class="sync-field">
+                  <span>Supabase Anon / Publishable Key</span>
+                  <input
+                    type="password"
+                    id="inputSupabaseKey"
+                    placeholder="eyJhbGci... vagy sb_publishable_..."
+                    autocomplete="off"
+                  />
+                </label>
+
+                <label class="sync-field">
+                  <span>Saját titkos szinkronkód (minden eszközödön ugyanaz legyen)</span>
+                  <input
+                    type="text"
+                    id="inputSyncCode"
+                    placeholder="pl. marci-tanulas-2026"
+                    autocomplete="off"
+                  />
+                </label>
+
+                <div class="sync-form-actions">
+                  <button type="button" id="btnSaveSyncConfig" class="btn btn-sm btn-primary">
+                    💾 Mentés és csatlakozás
+                  </button>
+                  <button type="button" id="btnDisconnectSync" class="btn btn-sm btn-danger" hidden>
+                    Kapcsolat bontása
+                  </button>
+                </div>
+              </div>
+            </details>
+          </div>
+
+          <hr class="divider" />
+
           <div class="backup-section">
             <div class="backup-buttons">
               <button type="button" id="btnExportJson" class="btn btn-sm btn-secondary">

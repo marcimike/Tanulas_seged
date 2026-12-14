@@ -49,7 +49,19 @@ Mivel az alkalmazás tisztán statikus PWA, bármelyik ingyenes statikus tárhel
 
 ## 3. Telepítés telefon kezdőképernyőjére (PWA alkalmazásként)
 
-1. Nyisd meg a megosztott HTTPS linket a telefonod böngészőjében.
+1. Nyisd meg a megosztott HTTPS linket (`https://marcimike.github.io/Tanulas_seged/`) a telefonod böngészőjében.
 2. **Android (Chrome):** Érintsd meg a jobb felső `⋮` menüt -> **„Hozzáadás a kezdőképernyőhöz”** / **„Alkalmazás telepítése”**.
 3. **iPhone / iPad (Safari):** Érintsd meg alul a **Megosztás** ikont -> **„Főképernyőhöz adás”**.
 4. Az alkalmazás teljes képernyőn, címsor nélkül indul, offline is működik, és bekapcsolt **Kijelző ébren tartása** mellett futás közben nem engedi elsötétülni a kijelzőt.
+
+---
+
+## 4. Tantárgyi tanulási idők felhő-szinkronizációja (Supabase)
+
+Az alkalmazás képes **kizárólag a 4 tantárgy eddigi tanult idejét** automatikusan szinkronizálni PC és telefon között (offline növekmény-gyűjtéssel, adatvesztés nélkül):
+
+1. Hozz létre egy ingyenes projektet a [supabase.com](https://supabase.com) oldalon.
+2. A Supabase felületén nyisd meg a bal menüben az **SQL Editor** oldalt, másold be a projektben található `supabase_setup.sql` fájl teljes tartalmát, majd kattints a **Run** gombra.
+3. A Supabase **Project Settings -> Data API / API Keys** menüpontból másold ki a **Project URL** és az **anon / publishable key** értéket.
+4. A Fókusz Óra felületén nyisd le a **„Supabase kapcsolat beállítása”** panelt, illeszd be az URL-t, az API kulcsot és egy tetszőleges saját **titkos szinkronkódot** (pl. `marci-tanulas-2026`), majd kattints a **Mentés és csatlakozás** gombra.
+5. **Telefon összekötése 1 érintéssel:** Kattints a **„📱 Párosító link másolása”** gombra, küldd át magadnak a linket és nyisd meg a telefonodon — minden adat automatikusan beállítódik, és a kulcs azonnal törlődik a címsorból!

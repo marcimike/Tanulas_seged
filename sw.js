@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fokusz-ora-v1';
+const CACHE_NAME = 'fokusz-ora-v2';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const ASSETS_TO_CACHE = [
   './js/app.js',
   './js/timer.js',
   './js/storage.js',
+  './js/sync.js',
   './js/alerts.js',
   './icons/icon-192.svg',
   './icons/icon-512.svg'
@@ -34,6 +35,8 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  const reqUrl = new URL(event.request.url);
+  if (reqUrl.origin !== self.location.origin) return;
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
       const fetchPromise = fetch(event.request)

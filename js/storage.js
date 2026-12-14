@@ -363,6 +363,21 @@ export function resetSessionStats() {
   });
 }
 
+export function setSubjectTotalsOnly(newTotals) {
+  const current = loadState();
+  const sanitizedTotals = createDefaultSubjectTotals();
+  if (newTotals && typeof newTotals === 'object') {
+    for (const subj of SUBJECTS) {
+      const val = Number(newTotals[subj.id]);
+      sanitizedTotals[subj.id] = Number.isFinite(val) && val >= 0 ? Math.floor(val) : 0;
+    }
+  }
+  return saveState({
+    ...current,
+    subjectTotals: sanitizedTotals
+  });
+}
+
 export function resetSubjectTotals(subjectIdOrAll = 'all') {
   const current = loadState();
   if (subjectIdOrAll === 'all') {

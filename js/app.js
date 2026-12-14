@@ -13,12 +13,18 @@ import {
   saveCheckpoint,
   recoverCheckpoint,
   resetSessionStats,
+  setSubjectTotalsOnly,
   resetSubjectTotals,
   createExportPayload,
   importFromJsonString
 } from './storage.js';
 import { AlertManager } from './alerts.js';
 import { StudyTimerEngine } from './timer.js';
+import {
+  SubjectCloudSync,
+  createPairingHash,
+  parsePairingHash
+} from './sync.js';
 
 const RING_RADIUS = 136;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
@@ -40,6 +46,11 @@ class FokuszOraApp {
       onCheckpoint: (cp) => saveCheckpoint(cp),
       onPhaseTransition: (transition) => this.handlePhaseTransition(transition)
     });
+
+    this.cloudSync = new SubjectCloudSync({
+      onStatusChange: (cfg) => this.renderSyncStatus(cfg),
+      onTotalsUpdated: (totals) => this.handleRemoteTotalsUpdated(totals)
+    });
   }
 
   init() {
@@ -52,6 +63,7 @@ class FokuszOraApp {
     const recovered = recoverCheckpoint();
     if (recovered && recovered.seconds > 0) {
       this.state = recovered.state;
+      this.cloudSync.recordDeltaAndSync(recovered.subject.id, recovered.seconds);
       this.showToast(
         `Előző félbeszakadt munkamenetből +${formatDurationHuman(recovered.seconds)} jóváírva (${recovered.subject.name}).`,
         'info'
@@ -65,7 +77,9 @@ class FokuszOraApp {
     // Wake Lock visszajelző szinkronizáció
     this.alerts.onWakeLockChange = () => this._renderWakeLockBadge();
 
+    this._populateSyncInputs();
     this.renderAll();
+    this._checkUrlPairingHashOrInitialSync();
   }
 
   _cacheDom() {
@@ -125,6 +139,17 @@ class FokuszOraApp {
       'totalAllSubjects',
       'subjectStatsList',
       'recentHistoryList',
+      'syncStatusBadge',
+      'syncLastTimeText',
+      'syncQuickActions',
+      'btnSyncNow',
+      'btnCopyPairingLink',
+      'syncSettingsDetails',
+      'inputSupabaseUrl',
+      'inputSupabaseKey',
+      'inputSyncCode',
+      'btnSaveSyncConfig',
+      'btnDisconnectSync',
       'btnExportJson',
       'btnImportJson',
       'fileImportInput',
@@ -298,6 +323,25 @@ class FokuszOraApp {
       this._syncWakeLockWithTimer();
     });
 
+    // Felhő szinkron gombok
+    this.dom.btnSaveSyncConfig.addEventListener('click', () => this.onSaveSyncConfigClicked());
+    this.dom.btnDisconnectSync.addEventListener('click', () => this.onDisconnectSyncClicked());
+    this.dom.btnSyncNow.addEventListener('click', async () => {
+      const updated = await this.cloudSync.syncNow();
+      if (updated) {
+        this.showToast('Tantárgyi tanulási idők sikeresen szinkronizálva!', 'success');
+      } else if (this.cloudSync.lastError) {
+        this.showToast(this.cloudSync.lastError, 'warning');
+      }
+    });
+    this.dom.btnCopyPairingLink.addEventListener('click', () => this.copyPhonePairingLink());
+
+    window.addEventListener('online', () => {
+      if (this.cloudSync.isConfigured()) {
+        this.cloudSync.syncNow();
+      }
+    });
+
     // Export / Import / Összes törlése
     this.dom.btnExportJson.addEventListener('click', () => this.exportJson());
     this.dom.btnImportJson.addEventListener('click', () => this.dom.fileImportInput.click());
@@ -311,6 +355,9 @@ class FokuszOraApp {
       } else {
         this.alerts.stopTitleFlash();
         this.timer.tick();
+        if (this.cloudSync.isConfigured()) {
+          this.cloudSync.syncNow();
+        }
       }
     });
 
@@ -383,6 +430,10 @@ class FokuszOraApp {
     this.state = result.state;
     this.renderSubjectCards();
     this.renderStatsAndHistory();
+
+    if (result.committedSeconds > 0) {
+      this.cloudSync.recordDeltaAndSync(result.subject.id, result.committedSeconds);
+    }
 
     if (reason === 'subject_switch' && result.committedSeconds > 0) {
       this.showToast(
@@ -603,6 +654,7 @@ class FokuszOraApp {
     this.renderTimerSnapshot(this.timer.getSnapshot());
     this._renderWakeLockBadge();
     this._renderNotificationPermissionStatus();
+    this.renderSyncStatus(this.cloudSync.getPublicConfig());
   }
 
   renderTimerSnapshot(snapshot) {
@@ -838,6 +890,7 @@ class FokuszOraApp {
         );
         if (!ok) return;
         this.state = resetSubjectTotals(subj.id);
+        this.cloudSync.pushExactTotals(this.state.subjectTotals);
         this.renderSubjectCards();
         this.renderStatsAndHistory();
         this.showToast(`${subj.name} mentett ideje nullázva.`);
@@ -981,6 +1034,7 @@ class FokuszOraApp {
       const text = await file.text();
       const merge = Boolean(this.dom.chkImportMerge.checked);
       this.state = importFromJsonString(text, merge);
+      this.cloudSync.pushExactTotals(this.state.subjectTotals);
       const s = this.state.settings;
       this.timer.setDurations({
         studyMinutes: s.studyMinutes,
@@ -1006,9 +1060,167 @@ class FokuszOraApp {
     );
     if (!ok) return;
     this.state = resetSubjectTotals('all');
+    this.cloudSync.pushExactTotals(this.state.subjectTotals);
     this.renderSubjectCards();
     this.renderStatsAndHistory();
     this.showToast('Minden tantárgy mentett ideje törölve.');
+  }
+
+  handleRemoteTotalsUpdated(remoteTotals) {
+    // KIZÁRÓLAG a 4 tantárgy eddig tanult összidejét frissíti, semmi mást nem ír felül
+    this.state = setSubjectTotalsOnly(remoteTotals);
+    this.renderSubjectCards();
+    this.renderStatsAndHistory();
+  }
+
+  _populateSyncInputs() {
+    const cfg = this.cloudSync.getPublicConfig();
+    this.dom.inputSupabaseUrl.value = cfg.supabaseUrl || '';
+    this.dom.inputSupabaseKey.value = cfg.supabaseAnonKey || '';
+    this.dom.inputSyncCode.value = cfg.syncCode || '';
+  }
+
+  async _checkUrlPairingHashOrInitialSync() {
+    const pairData = parsePairingHash(window.location.hash);
+    if (pairData) {
+      // Azonnal eltávolítjuk a kulcsot az URL sávból biztonsági okból
+      window.history.replaceState(
+        null,
+        '',
+        window.location.pathname + window.location.search
+      );
+      this.dom.inputSupabaseUrl.value = pairData.supabaseUrl;
+      this.dom.inputSupabaseKey.value = pairData.supabaseAnonKey;
+      this.dom.inputSyncCode.value = pairData.syncCode;
+      await this._connectCloudSync(pairData, true);
+      return;
+    }
+
+    if (this.cloudSync.isConfigured()) {
+      this.cloudSync.syncNow();
+    }
+  }
+
+  async onSaveSyncConfigClicked() {
+    const credentials = {
+      supabaseUrl: this.dom.inputSupabaseUrl.value,
+      supabaseAnonKey: this.dom.inputSupabaseKey.value,
+      syncCode: this.dom.inputSyncCode.value
+    };
+    await this._connectCloudSync(credentials, false);
+  }
+
+  async _connectCloudSync(credentials, fromPairingLink = false) {
+    try {
+      this.dom.btnSaveSyncConfig.disabled = true;
+      await this.cloudSync.configureAndConnect(
+        credentials,
+        this.state.subjectTotals,
+        async ({ localTotals, remoteTotals }) => {
+          const localSum = SUBJECTS.reduce((a, s) => a + (localTotals[s.id] || 0), 0);
+          const remoteSum = SUBJECTS.reduce((a, s) => a + (remoteTotals[s.id] || 0), 0);
+          const shouldMerge = window.confirm(
+            `A felhőben már van mentett tantárgyi idő (összesen ${formatDurationHuman(remoteSum)}), és ezen az eszközön is van helyi idő (${formatDurationHuman(localSum)}).\n\nKattints az OK gombra a kettő ÖSSZEADÁSÁHOZ, vagy a Mégse gombra a felhőbeli értékek átvételéhez!`
+          );
+          return shouldMerge ? 'merge' : 'use_cloud';
+        }
+      );
+      this._populateSyncInputs();
+      this.dom.syncSettingsDetails.open = false;
+      this.showToast(
+        fromPairingLink
+          ? 'Eszköz sikeresen párosítva és tantárgyi idők szinkronizálva!'
+          : 'Felhő szinkronizáció sikeresen bekapcsolva!',
+        'success'
+      );
+    } catch (err) {
+      this.dom.syncSettingsDetails.open = true;
+      this.showToast(err.message || 'Sikertelen csatlakozás a felhőhöz.', 'warning');
+    } finally {
+      this.dom.btnSaveSyncConfig.disabled = false;
+    }
+  }
+
+  onDisconnectSyncClicked() {
+    const ok = window.confirm(
+      'Biztosan kikapcsolod a felhő szinkronizációt ezen az eszközön? (A helyben mentett tantárgyi idők megmaradnak.)'
+    );
+    if (!ok) return;
+    this.cloudSync.disconnect();
+    this._populateSyncInputs();
+    this.showToast('Felhő szinkron kikapcsolva ezen az eszközön.');
+  }
+
+  async copyPhonePairingLink() {
+    const cfg = this.cloudSync.getPublicConfig();
+    if (!cfg.enabled) return;
+
+    const isLocalhost =
+      window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+    const baseUrl = isLocalhost
+      ? 'https://marcimike.github.io/Tanulas_seged/'
+      : `${window.location.origin}${window.location.pathname}`;
+    const pairingUrl = `${baseUrl}${createPairingHash(cfg)}`;
+
+    try {
+      await navigator.clipboard.writeText(pairingUrl);
+      this.showToast(
+        'Párosító link vágólapra másolva! Küldd át a telefonodra és nyisd meg az azonnali összekötéshez.',
+        'success'
+      );
+    } catch {
+      window.prompt('Másold ki ezt a párosító linket a telefonodhoz:', pairingUrl);
+    }
+  }
+
+  renderSyncStatus(cfg) {
+    if (!this.dom.syncStatusBadge) return;
+    const badge = this.dom.syncStatusBadge;
+    const sub = this.dom.syncLastTimeText;
+
+    this.dom.syncQuickActions.hidden = !cfg.enabled;
+    this.dom.btnDisconnectSync.hidden = !cfg.enabled;
+
+    if (!cfg.enabled) {
+      badge.dataset.state = 'disabled';
+      badge.textContent = 'Kikapcsolva';
+      sub.textContent = 'Helyi mentés aktív ezen az eszközön';
+      return;
+    }
+
+    if (cfg.status === 'syncing') {
+      badge.dataset.state = 'syncing';
+      badge.textContent = 'Szinkronizálás...';
+      sub.textContent = 'Tantárgyi idők egyeztetése a felhővel...';
+    } else if (cfg.status === 'synced') {
+      badge.dataset.state = 'synced';
+      badge.textContent = 'Szinkronizálva ✓';
+      const timeLabel = cfg.lastSyncedAt
+        ? new Date(cfg.lastSyncedAt).toLocaleTimeString('hu-HU', {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit'
+          })
+        : '';
+      sub.textContent = timeLabel
+        ? `Utoljára frissítve: ${timeLabel}`
+        : 'Tantárgyi idők naprakészek';
+    } else if (cfg.status === 'offline_pending') {
+      badge.dataset.state = 'offline_pending';
+      badge.textContent = 'Függőben (offline)';
+      sub.textContent =
+        cfg.pendingSecondsTotal > 0
+          ? `+${formatDurationHuman(cfg.pendingSecondsTotal)} feltöltésre vár (online állapotban automatikus)`
+          : 'Változás feltöltésre vár';
+    } else if (cfg.status === 'error') {
+      badge.dataset.state = 'error';
+      badge.textContent = 'Szinkron hiba';
+      sub.textContent = cfg.lastError || 'Ellenőrizd a Supabase kapcsolatot';
+    } else {
+      badge.dataset.state = 'synced';
+      badge.textContent = 'Bekapcsolva';
+      sub.textContent = 'Kapcsolat beállítva';
+    }
   }
 
   async _toggleFullscreen() {
