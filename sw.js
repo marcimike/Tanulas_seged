@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fokusz-ora-v2';
+const CACHE_NAME = 'fokusz-ora-v3';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',

@@ -58,10 +58,9 @@ Mivel az alkalmazás tisztán statikus PWA, bármelyik ingyenes statikus tárhel
 
 ## 4. Tantárgyi tanulási idők felhő-szinkronizációja (Supabase)
 
-Az alkalmazás képes **kizárólag a 4 tantárgy eddigi tanult idejét** automatikusan szinkronizálni PC és telefon között (offline növekmény-gyűjtéssel, adatvesztés nélkül):
+Az alkalmazás össze van kötve a **„Tanuló óra”** Supabase felhő-adatbázissal, és **kizárólag a 4 tantárgy eddigi tanult idejét** szinkronizálja PC és telefon között (offline növekmény-gyűjtéssel, Row Level Security védelemmel):
 
-1. Hozz létre egy ingyenes projektet a [supabase.com](https://supabase.com) oldalon.
-2. A Supabase felületén nyisd meg a bal menüben az **SQL Editor** oldalt, másold be a projektben található `supabase_setup.sql` fájl teljes tartalmát, majd kattints a **Run** gombra.
-3. A Supabase **Project Settings -> Data API / API Keys** menüpontból másold ki a **Project URL** és az **anon / publishable key** értéket.
-4. A Fókusz Óra felületén nyisd le a **„Supabase kapcsolat beállítása”** panelt, illeszd be az URL-t, az API kulcsot és egy tetszőleges saját **titkos szinkronkódot** (pl. `marci-tanulas-2026`), majd kattints a **Mentés és csatlakozás** gombra.
-5. **Telefon összekötése 1 érintéssel:** Kattints a **„📱 Párosító link másolása”** gombra, küldd át magadnak a linket és nyisd meg a telefonodon — minden adat automatikusan beállítódik, és a kulcs azonnal törlődik a címsorból!
+1. A Fókusz Óra felületén nyisd le a **„Szinkronkód megadása / kapcsolat beállítása”** panelt.
+2. Írj be egy tetszőleges saját **titkos szinkronkódot** (pl. `marci-tanulas-2026`), majd kattints a **💾 Szinkron bekapcsolása** gombra.
+3. **Telefon összekötése:** Nyisd meg a telefonodon a `https://marcimike.github.io/Tanulas_seged/` oldalt és írd be ugyanazt a szinkronkódot — VAGY kattints a PC-n a **„📱 Párosító link másolása”** gombra, és nyisd meg az átküldött linket a telefonodon az azonnali 1-érintéses párosításhoz!
+4. *(Saját külön Supabase projekt indításához a [supabase_setup.sql](./supabase_setup.sql) szkript bármikor lefuttatható egy új projekt SQL Editorában, az URL és Publishable kulcs pedig a Haladó menüben átírható.)*

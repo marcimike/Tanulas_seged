@@ -2,6 +2,9 @@ import { SUBJECTS } from './storage.js';
 
 const SYNC_STORAGE_KEY = 'fokusz_ora_v1_sync';
 
+export const DEFAULT_SUPABASE_URL = 'https://apckmuynuponvplkovmn.supabase.co';
+export const DEFAULT_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_OYifeGf342aN12I_nsOJ8g_3EYquqml';
+
 // Hordozható, tiszta JS SHA-256 implementáció (HTTP helyi Wi-Fi IP-n is működik, ahol a crypto.subtle nem elérhető)
 const SHA256_K = new Uint32Array([
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
@@ -184,8 +187,8 @@ export function parsePairingHash(hashStr) {
 function createDefaultSyncConfig() {
   return {
     enabled: false,
-    supabaseUrl: '',
-    supabaseAnonKey: '',
+    supabaseUrl: DEFAULT_SUPABASE_URL,
+    supabaseAnonKey: DEFAULT_SUPABASE_PUBLISHABLE_KEY,
     syncCode: '',
     lastSyncedKeyHash: '',
     lastSyncedAt: null,
@@ -341,8 +344,8 @@ export class SubjectCloudSync {
   disconnect() {
     this.config = {
       ...createDefaultSyncConfig(),
-      supabaseUrl: this.config.supabaseUrl,
-      supabaseAnonKey: '',
+      supabaseUrl: this.config.supabaseUrl || DEFAULT_SUPABASE_URL,
+      supabaseAnonKey: this.config.supabaseAnonKey || DEFAULT_SUPABASE_PUBLISHABLE_KEY,
       syncCode: ''
     };
     this._saveConfig();
@@ -502,8 +505,9 @@ export class SubjectCloudSync {
       const parsed = JSON.parse(raw);
       return {
         enabled: Boolean(parsed?.enabled),
-        supabaseUrl: normalizeSupabaseUrl(parsed?.supabaseUrl),
-        supabaseAnonKey: String(parsed?.supabaseAnonKey || '').trim(),
+        supabaseUrl: normalizeSupabaseUrl(parsed?.supabaseUrl) || DEFAULT_SUPABASE_URL,
+        supabaseAnonKey:
+          String(parsed?.supabaseAnonKey || '').trim() || DEFAULT_SUPABASE_PUBLISHABLE_KEY,
         syncCode: String(parsed?.syncCode || '').trim(),
         lastSyncedKeyHash: String(parsed?.lastSyncedKeyHash || ''),
         lastSyncedAt: typeof parsed?.lastSyncedAt === 'string' ? parsed.lastSyncedAt : null,

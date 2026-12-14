@@ -341,31 +341,11 @@
             </div>
 
             <details id="syncSettingsDetails" class="sync-details">
-              <summary>Supabase kapcsolat beállítása / módosítása</summary>
+              <summary>Szinkronkód megadása / kapcsolat beállítása</summary>
               <div class="sync-form">
                 <p class="sync-help">
-                  Futtasd le egyszer a <code>supabase_setup.sql</code> fájlt egy ingyenes Supabase projekt SQL Editorában, majd add meg az alábbi adatokat. Kizárólag a 4 tantárgy tanult ideje kerül felhőbe.
+                  A <strong>Tanuló óra</strong> Supabase felhő-adatbázis már össze van kötve! Csak válassz egy saját titkos szinkronkódot (PC-n és telefonon ugyanazt add meg, vagy használd a párosító linket). Kizárólag a 4 tantárgy tanult ideje szinkronizálódik.
                 </p>
-
-                <label class="sync-field">
-                  <span>Supabase Project URL</span>
-                  <input
-                    type="url"
-                    id="inputSupabaseUrl"
-                    placeholder="https://xyzcompany.supabase.co"
-                    autocomplete="off"
-                  />
-                </label>
-
-                <label class="sync-field">
-                  <span>Supabase Anon / Publishable Key</span>
-                  <input
-                    type="password"
-                    id="inputSupabaseKey"
-                    placeholder="eyJhbGci... vagy sb_publishable_..."
-                    autocomplete="off"
-                  />
-                </label>
 
                 <label class="sync-field">
                   <span>Saját titkos szinkronkód (minden eszközödön ugyanaz legyen)</span>
@@ -377,9 +357,34 @@
                   />
                 </label>
 
+                <details class="sync-advanced-details">
+                  <summary>Haladó: Supabase Project URL és API kulcs</summary>
+                  <div class="sync-advanced-fields">
+                    <label class="sync-field">
+                      <span>Supabase Project URL</span>
+                      <input
+                        type="url"
+                        id="inputSupabaseUrl"
+                        placeholder="https://apckmuynuponvplkovmn.supabase.co"
+                        autocomplete="off"
+                      />
+                    </label>
+
+                    <label class="sync-field">
+                      <span>Supabase Publishable Key</span>
+                      <input
+                        type="password"
+                        id="inputSupabaseKey"
+                        placeholder="sb_publishable_..."
+                        autocomplete="off"
+                      />
+                    </label>
+                  </div>
+                </details>
+
                 <div class="sync-form-actions">
                   <button type="button" id="btnSaveSyncConfig" class="btn btn-sm btn-primary">
-                    💾 Mentés és csatlakozás
+                    💾 Szinkron bekapcsolása
                   </button>
                   <button type="button" id="btnDisconnectSync" class="btn btn-sm btn-danger" hidden>
                     Kapcsolat bontása

@@ -1140,6 +1140,24 @@ input[type="range"] {
   margin-top: 2px;
 }
 
+.sync-advanced-details {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.sync-advanced-details summary {
+  cursor: pointer;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.sync-advanced-fields {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 /* Export / Import */
 .backup-section {
   display: flex;
